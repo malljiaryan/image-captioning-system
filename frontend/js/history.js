@@ -56,6 +56,8 @@ async function fetchBackendHistory() {
                 confidence: item.confidence ? `${item.confidence.score}% (${item.confidence.level})` : null,
                 dimensions: item.image_metadata ? `${item.image_metadata.width}×${item.image_metadata.height}` : null,
                 inferenceTime: item.inference_time_ms ? `${(item.inference_time_ms / 1000).toFixed(2)}s` : null,
+                authenticityScore: item.authenticity_score ?? item.forensics?.authenticity_score ?? null,
+                riskLevel: item.risk_level ?? item.forensics?.risk_level ?? null,
                 thumbnail: null,
                 source: "backend"
             }));
@@ -147,11 +149,18 @@ function renderFilteredHistory() {
         const metaBadges = [];
         if (item.style) metaBadges.push(`✦ ${item.style.toUpperCase()}`);
         if (item.confidence) metaBadges.push(`🎯 ${item.confidence}`);
+        if (item.authenticityScore !== null && item.authenticityScore !== undefined) {
+            metaBadges.push(`🛡️ Auth: ${item.authenticityScore}% (${item.riskLevel || "Audited"})`);
+        }
         if (item.dimensions) metaBadges.push(`📐 ${item.dimensions}`);
         if (item.inferenceTime) metaBadges.push(`⚡ ${item.inferenceTime}`);
 
         const metaHtml = metaBadges.length > 0
             ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${metaBadges.map(b => `<span style="font-size:11px;background:#f1f5f9;color:#475569;padding:3px 10px;border-radius:12px;font-weight:600;border:1px solid #e2e8f0;">${b}</span>`).join("")}</div>`
+            : "";
+
+        const pdfActionHtml = item.source === "backend" && item.id
+            ? `<a href="${API_BASE}/api/report/pdf/${encodeURIComponent(item.id)}" target="_blank" style="font-size:12px;color:#0284c7;font-weight:600;text-decoration:none;">📑 PDF Report</a>`
             : "";
 
         historyCard.innerHTML = `
@@ -165,6 +174,7 @@ function renderFilteredHistory() {
                 <div style="display:flex;align-items:center;gap:12px;margin-top:4px;">
                     <span class="history-date">${item.date}</span>
                     <button type="button" class="quick-copy-btn" data-caption="${escapeHtml(item.caption)}" style="font-size:12px;color:var(--primary);font-weight:600;cursor:pointer;background:none;border:none;padding:0;">📋 Copy</button>
+                    ${pdfActionHtml}
                 </div>
                 ${metaHtml}
             </div>

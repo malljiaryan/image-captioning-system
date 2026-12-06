@@ -189,6 +189,10 @@
                                 <input type="checkbox" id="multiCaptionToggle">
                                 <span class="toggle-text">Generate 3 Variations</span>
                             </label>
+                            <label class="toggle-container" for="forensicsToggle" style="margin-left: 16px;">
+                                <input type="checkbox" id="forensicsToggle" checked>
+                                <span class="toggle-text">🛡️ Deep Forensic &amp; Authenticity Audit</span>
+                            </label>
                         </div>
                     </div>
 
@@ -328,90 +332,186 @@
                         >
                             📊 Export JSON
                         </button>
+
+                        <button
+                            type="button"
+                            id="exportPdfBtn"
+                            class="caption-action-btn export-btn"
+                        >
+                            📑 Export PDF Report
+                        </button>
                     </div>
 
                 </div>
 
                 <!-- =================================
-                     AI SEMANTIC SCENE UNDERSTANDING
+                     UNIVERSAL INTELLIGENCE & FORENSICS TABS
                 ================================== -->
-                <div class="semantic-intelligence-card" id="semanticCard" hidden>
-                    <div class="semantic-header">
-                        <span class="section-badge">SEMANTIC INTELLIGENCE</span>
-                        <h3>Scene Understanding & Entity Recognition</h3>
+                <div class="universal-dashboard" id="universalDashboard" hidden>
+                    <div class="universal-tablist" role="tablist" aria-label="Image analysis results">
+                        <button type="button" class="universal-tab" role="tab" id="tab-semantics" aria-selected="true">
+                            🧠 Semantics &amp; Benchmark
+                        </button>
+                        <button type="button" class="universal-tab" role="tab" id="tab-forensics" aria-selected="false">
+                            🛡️ Authenticity &amp; Heatmaps
+                        </button>
+                        <button type="button" class="universal-tab" role="tab" id="tab-metadata" aria-selected="false">
+                            🔐 Metadata, Hashes &amp; OCR
+                        </button>
                     </div>
 
-                    <div class="semantic-grid">
-                        <div class="semantic-item">
-                            <div class="semantic-item-title">🏷️ Detected Objects</div>
-                            <div class="tags-container" id="detectedObjectsTags"></div>
-                        </div>
-                        <div class="semantic-item">
-                            <div class="semantic-item-title">🏞️ Scene & Setting</div>
-                            <div class="semantic-text-val" id="detectedSceneVal">--</div>
-                        </div>
-                        <div class="semantic-item">
-                            <div class="semantic-item-title">🏃 Activity / Dynamics</div>
-                            <div class="semantic-text-val" id="detectedActivityVal">--</div>
-                        </div>
-                        <div class="semantic-item">
-                            <div class="semantic-item-title">🎨 Visual Attributes</div>
-                            <div class="tags-container" id="detectedAttributesTags"></div>
+                    <!-- TAB 1: SEMANTICS & BENCHMARK -->
+                    <div role="tabpanel" id="panel-semantics" aria-labelledby="tab-semantics" tabindex="0">
+                        <div class="universal-tabpanel-inner">
+                            <div class="semantic-intelligence-card" id="semanticCard" hidden>
+                                <div class="semantic-header">
+                                    <span class="section-badge">SEMANTIC INTELLIGENCE</span>
+                                    <h3>Scene Understanding &amp; Entity Recognition</h3>
+                                </div>
+
+                                <div class="semantic-grid">
+                                    <div class="semantic-item">
+                                        <div class="semantic-item-title">🏷️ Detected Objects</div>
+                                        <div class="tags-container" id="detectedObjectsTags"></div>
+                                    </div>
+                                    <div class="semantic-item">
+                                        <div class="semantic-item-title">🏞️ Scene &amp; Setting</div>
+                                        <div class="semantic-text-val" id="detectedSceneVal">--</div>
+                                    </div>
+                                    <div class="semantic-item">
+                                        <div class="semantic-item-title">🏃 Activity / Dynamics</div>
+                                        <div class="semantic-text-val" id="detectedActivityVal">--</div>
+                                    </div>
+                                    <div class="semantic-item">
+                                        <div class="semantic-item-title">🎨 Visual Attributes</div>
+                                        <div class="tags-container" id="detectedAttributesTags"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="evaluation-card" id="evaluationCard" hidden>
+                                <div class="eval-header">
+                                    <span class="section-badge">AI BENCHMARK &amp; METRICS</span>
+                                    <h3>Caption Quality &amp; Quantitative Evaluation</h3>
+                                </div>
+
+                                <div class="score-banner">
+                                    <div class="score-radial">
+                                        <span class="score-num" id="evalScoreNum">--</span>
+                                        <span class="score-max">/100</span>
+                                    </div>
+                                    <div class="score-info">
+                                        <div class="score-grade" id="evalScoreGrade">High Quality</div>
+                                        <p class="score-desc" id="evalScoreDesc">Calculated from syntactic fluency, vocabulary diversity, and semantic alignment.</p>
+                                    </div>
+                                </div>
+
+                                <div class="reference-benchmark-box">
+                                    <h4>Compare with Reference Caption (Ground Truth)</h4>
+                                    <p class="benchmark-sub">Enter a reference caption to benchmark exact BLEU, ROUGE, METEOR, and Semantic Similarity scores.</p>
+                                    <div class="benchmark-input-row">
+                                        <input type="text" id="referenceCaptionInput" placeholder="e.g. A blue background with a white frame and border..." class="benchmark-input">
+                                        <button type="button" id="runBenchmarkBtn" class="benchmark-btn">Benchmark Now</button>
+                                    </div>
+
+                                    <div class="benchmark-results-grid" id="benchmarkResultsGrid" hidden>
+                                        <div class="metric-card">
+                                            <span class="metric-label">BLEU-4</span>
+                                            <span class="metric-val" id="metricBleu">--</span>
+                                            <span class="metric-note">n-gram precision</span>
+                                        </div>
+                                        <div class="metric-card">
+                                            <span class="metric-label">ROUGE-L</span>
+                                            <span class="metric-val" id="metricRouge">--</span>
+                                            <span class="metric-note">LCS recall F1</span>
+                                        </div>
+                                        <div class="metric-card">
+                                            <span class="metric-label">METEOR</span>
+                                            <span class="metric-val" id="metricMeteor">--</span>
+                                            <span class="metric-note">harmonic alignment</span>
+                                        </div>
+                                        <div class="metric-card">
+                                            <span class="metric-label">Similarity</span>
+                                            <span class="metric-val" id="metricSimilarity">--</span>
+                                            <span class="metric-note">semantic token overlap</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- =================================
-                     AI QUALITY BENCHMARK & EVALUATION
-                ================================== -->
-                <div class="evaluation-card" id="evaluationCard" hidden>
-                    <div class="eval-header">
-                        <span class="section-badge">AI BENCHMARK & METRICS</span>
-                        <h3>Caption Quality & Quantitative Evaluation</h3>
+                    <!-- TAB 2: AUTHENTICITY & VISUAL HEATMAPS -->
+                    <div role="tabpanel" id="panel-forensics" aria-labelledby="tab-forensics" hidden="until-found">
+                        <div class="universal-tabpanel-inner" id="forensicsPanelContent">
+                            <div class="forensic-score-banner">
+                                <div class="forensic-score-left">
+                                    <div class="forensic-score-badge" id="forensicScoreBadge">
+                                        <span class="forensic-score-val" id="forensicScoreVal">--</span>
+                                        <span class="forensic-score-sub">/ 100</span>
+                                    </div>
+                                    <div>
+                                        <span class="risk-pill low" id="forensicRiskPill">Pending</span>
+                                        <h3 style="margin: 6px 0 2px; font-size: 16px;" id="forensicVerdictText">Authenticity Audit</h3>
+                                        <div class="threat-chips" id="forensicThreatChips"></div>
+                                    </div>
+                                </div>
+                                <div style="text-align: right; font-size: 12px; color: #475569;">
+                                    <div>Metadata Trust: <strong id="forensicMetaTrust">--%</strong></div>
+                                    <div>Audit Time: <strong id="forensicDuration">--s</strong></div>
+                                </div>
+                            </div>
+
+                            <div class="forensic-section-title">🔬 Visual Forensic Evidence &amp; Heatmaps</div>
+                            <div class="heatmaps-grid" id="forensicHeatmapsGrid"></div>
+
+                            <div class="forensic-section-title">📊 Subsystem Forensic Matrix</div>
+                            <div tabindex="0" role="region" aria-label="Forensic Subsystem Matrix" class="forensic-table-wrapper">
+                                <table class="forensic-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Forensic Module</th>
+                                            <th>Empirical Measurements</th>
+                                            <th>Status</th>
+                                            <th>Latency</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="forensicMatrixBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Overall Score Banner -->
-                    <div class="score-banner">
-                        <div class="score-radial">
-                            <span class="score-num" id="evalScoreNum">--</span>
-                            <span class="score-max">/100</span>
-                        </div>
-                        <div class="score-info">
-                            <div class="score-grade" id="evalScoreGrade">High Quality</div>
-                            <p class="score-desc" id="evalScoreDesc">Calculated from syntactic fluency, vocabulary diversity, and semantic alignment.</p>
-                        </div>
-                    </div>
+                    <!-- TAB 3: METADATA, FINGERPRINTS & OCR -->
+                    <div role="tabpanel" id="panel-metadata" aria-labelledby="tab-metadata" hidden="until-found">
+                        <div class="universal-tabpanel-inner">
+                            <div class="forensic-info-grid">
+                                <div class="forensic-info-card">
+                                    <h4>🔐 Cryptographic &amp; Perceptual Hashes</h4>
+                                    <div class="kv-list" id="forensicHashesList"></div>
+                                </div>
+                                <div class="forensic-info-card">
+                                    <h4>📷 EXIF Metadata &amp; Device Info</h4>
+                                    <div class="kv-list" id="forensicExifList"></div>
+                                </div>
+                                <div class="forensic-info-card">
+                                    <h4>✨ Image Quality &amp; Signal Metrics</h4>
+                                    <div class="kv-list" id="forensicQualityList"></div>
+                                </div>
+                                <div class="forensic-info-card">
+                                    <h4>🤖 AI-Generated &amp; Reverse Search</h4>
+                                    <div class="kv-list" id="forensicExternalList"></div>
+                                </div>
+                            </div>
 
-                    <!-- Reference Caption Benchmark Drawer -->
-                    <div class="reference-benchmark-box">
-                        <h4>Compare with Reference Caption (Ground Truth)</h4>
-                        <p class="benchmark-sub">Enter a reference caption to benchmark exact BLEU, ROUGE, METEOR, and Semantic Similarity scores.</p>
-                        <div class="benchmark-input-row">
-                            <input type="text" id="referenceCaptionInput" placeholder="e.g. A blue background with a white frame and border..." class="benchmark-input">
-                            <button type="button" id="runBenchmarkBtn" class="benchmark-btn">Benchmark Now</button>
-                        </div>
+                            <div class="forensic-section-title">🌐 Image Source &amp; Origin URL</div>
+                            <div class="forensic-info-card" id="forensicSourceCard" style="margin-bottom: 18px;">
+                                <div class="kv-list" id="forensicSourceList"></div>
+                                <div id="forensicTopMatches" style="margin-top: 10px;"></div>
+                            </div>
 
-                        <div class="benchmark-results-grid" id="benchmarkResultsGrid" hidden>
-                            <div class="metric-card">
-                                <span class="metric-label">BLEU-4</span>
-                                <span class="metric-val" id="metricBleu">--</span>
-                                <span class="metric-note">n-gram precision</span>
-                            </div>
-                            <div class="metric-card">
-                                <span class="metric-label">ROUGE-L</span>
-                                <span class="metric-val" id="metricRouge">--</span>
-                                <span class="metric-note">LCS recall F1</span>
-                            </div>
-                            <div class="metric-card">
-                                <span class="metric-label">METEOR</span>
-                                <span class="metric-val" id="metricMeteor">--</span>
-                                <span class="metric-note">harmonic alignment</span>
-                            </div>
-                            <div class="metric-card">
-                                <span class="metric-label">Similarity</span>
-                                <span class="metric-val" id="metricSimilarity">--</span>
-                                <span class="metric-note">semantic token overlap</span>
-                            </div>
+                            <div class="forensic-section-title">📝 Extracted OCR Text</div>
+                            <div class="ocr-preview-box" id="forensicOcrBox">No embedded text extracted.</div>
                         </div>
                     </div>
                 </div>

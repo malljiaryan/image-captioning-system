@@ -76,6 +76,11 @@ class CaptionResult(db.Model):
     quality_grade = db.Column(db.String(30), nullable=True)
     is_regenerated = db.Column(db.Boolean, default=False, nullable=False)
 
+    # Integrated ImageForensix authenticity & tampering audit
+    forensics_json = db.Column(db.Text, nullable=True)
+    authenticity_score = db.Column(db.Float, nullable=True)
+    risk_level = db.Column(db.String(30), nullable=True)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)  # 3.13.10
 
     def get_semantics(self):
@@ -84,8 +89,15 @@ class CaptionResult(db.Model):
         except Exception:
             return {}
 
+    def get_forensics(self):
+        try:
+            return json.loads(self.forensics_json) if self.forensics_json else {}
+        except Exception:
+            return {}
+
     def to_dict(self):
         created_dt = self.created_at or datetime.utcnow()
+        forensics_data = self.get_forensics()
         return {
             "id": self.caption_id,
             "caption": self.caption_text,
@@ -104,6 +116,9 @@ class CaptionResult(db.Model):
                 "composite_score": self.quality_score or 0.0,
                 "grade": self.quality_grade or "Standard"
             },
+            "forensics": forensics_data,
+            "authenticity_score": self.authenticity_score if self.authenticity_score is not None else forensics_data.get("authenticity_score"),
+            "risk_level": self.risk_level or forensics_data.get("risk_level"),
             "image_metadata": self.image.to_dict() if self.image else {},
             "is_regenerated": self.is_regenerated,
             "created_at": created_dt.isoformat(),

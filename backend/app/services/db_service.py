@@ -27,7 +27,8 @@ class DatabaseService:
         inference_time_ms: float = 0.0,
         semantics: Optional[Dict[str, Any]] = None,
         quality_eval: Optional[Dict[str, Any]] = None,
-        is_regenerated: bool = False
+        is_regenerated: bool = False,
+        forensics: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         Store image metadata and generated caption in database (3.13.7, 3.13.8, 3.13.9).
@@ -57,6 +58,7 @@ class DatabaseService:
             qual = quality_eval or {"composite_score": 85.0, "grade": "High Quality"}
 
             unique_caption_id = f"cap_{uuid.uuid4().hex[:10]}"
+            forensics_payload = forensics or {}
             caption_record = CaptionResult(
                 caption_id=unique_caption_id,
                 image_id=img_record.id,
@@ -70,7 +72,10 @@ class DatabaseService:
                 semantics_json=json.dumps(semantics or {}, ensure_ascii=False),
                 quality_score=float(qual.get("composite_score", 85.0)),
                 quality_grade=str(qual.get("grade", "High Quality")),
-                is_regenerated=is_regenerated
+                is_regenerated=is_regenerated,
+                forensics_json=json.dumps(forensics_payload, ensure_ascii=False) if forensics_payload else None,
+                authenticity_score=forensics_payload.get("authenticity_score"),
+                risk_level=forensics_payload.get("risk_level")
             )
 
             db.session.add(caption_record)
@@ -148,6 +153,22 @@ class DatabaseService:
             db.session.rollback()
             logger.error(f"[DB Error] clear_all_captions failed: {err}")
             return 0
+
+    def update_caption_forensics(self, caption_id: str, forensics: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Attach or update forensic audit results for an existing caption record."""
+        try:
+            record = CaptionResult.query.filter_by(caption_id=str(caption_id)).first()
+            if not record:
+                return None
+            record.forensics_json = json.dumps(forensics or {}, ensure_ascii=False)
+            record.authenticity_score = forensics.get("authenticity_score")
+            record.risk_level = forensics.get("risk_level")
+            db.session.commit()
+            return record.to_dict()
+        except SQLAlchemyError as err:
+            db.session.rollback()
+            logger.error(f"[DB Error] update_caption_forensics failed: {err}")
+            return None
 
     def get_count(self) -> int:
         """Return total caption count in database."""

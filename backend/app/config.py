@@ -8,6 +8,8 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-later")
 
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
+    FORENSIC_OUTPUT_FOLDER = os.path.join(BASE_DIR, "outputs")
+    REPORT_OUTPUT_FOLDER = os.path.join(BASE_DIR, "outputs", "reports")
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB
     ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 

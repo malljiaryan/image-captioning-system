@@ -51,7 +51,8 @@ class ResultManager:
         inference_time_ms: float,
         semantics: Optional[Dict[str, Any]] = None,
         quality_evaluation: Optional[Dict[str, Any]] = None,
-        is_regenerated: bool = False
+        is_regenerated: bool = False,
+        forensics: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Save a new caption generation result and return stored entity."""
         with _storage_lock:
@@ -59,6 +60,7 @@ class ResultManager:
 
             result_id = f"cap_{uuid.uuid4().hex[:10]}"
             now = datetime.now()
+            forensics_payload = forensics or {}
             record = {
                 "id": result_id,
                 "caption": caption,
@@ -71,6 +73,9 @@ class ResultManager:
                 "inference_time_ms": inference_time_ms,
                 "semantics": semantics or {},
                 "quality_evaluation": quality_evaluation or {},
+                "forensics": forensics_payload,
+                "authenticity_score": forensics_payload.get("authenticity_score"),
+                "risk_level": forensics_payload.get("risk_level"),
                 "is_regenerated": is_regenerated,
                 "created_at": now.isoformat(),
                 "display_date": now.strftime("Today · %I:%M %p")

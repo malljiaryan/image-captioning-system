@@ -90,6 +90,29 @@ const metricRouge = document.getElementById("metricRouge");
 const metricMeteor = document.getElementById("metricMeteor");
 const metricSimilarity = document.getElementById("metricSimilarity");
 
+// Universal Dashboard & Forensics Elements
+const forensicsToggle = document.getElementById("forensicsToggle");
+const exportPdfBtn = document.getElementById("exportPdfBtn");
+const universalDashboard = document.getElementById("universalDashboard");
+const universalTabs = document.querySelectorAll(".universal-tab");
+const universalPanels = document.querySelectorAll('#universalDashboard [role="tabpanel"]');
+const forensicScoreBadge = document.getElementById("forensicScoreBadge");
+const forensicScoreVal = document.getElementById("forensicScoreVal");
+const forensicRiskPill = document.getElementById("forensicRiskPill");
+const forensicVerdictText = document.getElementById("forensicVerdictText");
+const forensicThreatChips = document.getElementById("forensicThreatChips");
+const forensicMetaTrust = document.getElementById("forensicMetaTrust");
+const forensicDuration = document.getElementById("forensicDuration");
+const forensicHeatmapsGrid = document.getElementById("forensicHeatmapsGrid");
+const forensicMatrixBody = document.getElementById("forensicMatrixBody");
+const forensicHashesList = document.getElementById("forensicHashesList");
+const forensicExifList = document.getElementById("forensicExifList");
+const forensicQualityList = document.getElementById("forensicQualityList");
+const forensicExternalList = document.getElementById("forensicExternalList");
+const forensicSourceList = document.getElementById("forensicSourceList");
+const forensicTopMatches = document.getElementById("forensicTopMatches");
+const forensicOcrBox = document.getElementById("forensicOcrBox");
+
 
 // ---------------------------------------------------------------------------
 // 4. Style Selection (Short, Detailed, Creative, Standard)
@@ -117,6 +140,7 @@ function resetCaptionUI() {
     resultCard.hidden = true;
     loadingBox.hidden = true;
     errorBox.hidden = true;
+    if (universalDashboard) universalDashboard.hidden = true;
     if (comparisonContainer) comparisonContainer.hidden = true;
     if (semanticCard) semanticCard.hidden = true;
     if (evaluationCard) evaluationCard.hidden = true;
@@ -411,6 +435,7 @@ async function processCaptionGeneration(isRegenerate = false) {
         AppState.status = "GENERATING";
         startLoadingProgress("generate");
         resultCard.hidden = true;
+        if (universalDashboard) universalDashboard.hidden = true;
         if (semanticCard) semanticCard.hidden = true;
         if (evaluationCard) evaluationCard.hidden = true;
         generateButton.disabled = true;
@@ -419,6 +444,7 @@ async function processCaptionGeneration(isRegenerate = false) {
 
     const wantMultiple = multiCaptionToggle && multiCaptionToggle.checked;
     const count = wantMultiple ? 3 : 1;
+    const wantForensics = !forensicsToggle || forensicsToggle.checked;
 
     const abortController = new AbortController();
     const timeoutHandle = setTimeout(() => abortController.abort(), 45000);
@@ -445,6 +471,7 @@ async function processCaptionGeneration(isRegenerate = false) {
             formData.append("image", imageFile);
             formData.append("style", AppState.currentStyle);
             formData.append("count", count.toString());
+            formData.append("include_forensics", wantForensics ? "true" : "false");
             if (isRegenerate) formData.append("regenerate", "true");
 
             console.log(`[API] Posting image to ${CAPTION_API_URL} (style=${AppState.currentStyle}, count=${count})`);
@@ -527,9 +554,11 @@ async function processCaptionGeneration(isRegenerate = false) {
             metaModelTag.textContent = `BLIP (${styleLabel})`;
         }
 
-        // 4. Render Semantic Scene Understanding & Quality Score
+        // 4. Render Semantic Scene Understanding, Quality Score & Forensics
         if (data.semantics) renderSemantics(data.semantics);
         if (data.quality_evaluation) renderEvaluation(data.quality_evaluation);
+        renderForensics(data.forensics || {});
+        if (universalDashboard) universalDashboard.hidden = false;
 
         // 5. Save to History (local cache + backend sync)
         const thumbnailSrc = imagePreviewElement && imagePreviewElement.src ? imagePreviewElement.src : null;
@@ -712,6 +741,225 @@ if (regenerateCaptionBtn) {
 
 if (exportTxtBtn) exportTxtBtn.addEventListener("click", () => exportReport("txt"));
 if (exportJsonBtn) exportJsonBtn.addEventListener("click", () => exportReport("json"));
+if (exportPdfBtn) {
+    exportPdfBtn.addEventListener("click", () => {
+        if (!AppState.resultId) {
+            showCaptionError("Please generate a caption first to export the unified PDF report.");
+            return;
+        }
+        window.open(`${API_BASE_URL}/api/report/pdf/${encodeURIComponent(AppState.resultId)}`, "_blank");
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 13. Accessible Tabs & Universal Forensics Renderer
+// ---------------------------------------------------------------------------
+function activateUniversalTab(selectedTab) {
+    universalTabs.forEach((tab, idx) => {
+        const isSelected = tab === selectedTab;
+        tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+        const panel = universalPanels[idx];
+        if (panel) {
+            if (isSelected) {
+                panel.removeAttribute("hidden");
+                panel.setAttribute("tabindex", "0");
+            } else {
+                panel.setAttribute("hidden", "until-found");
+                panel.removeAttribute("tabindex");
+            }
+        }
+    });
+    selectedTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+universalTabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => activateUniversalTab(tab));
+    tab.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+            const next = universalTabs[(idx + 1) % universalTabs.length];
+            next.focus();
+            activateUniversalTab(next);
+        } else if (e.key === "ArrowLeft") {
+            const prev = universalTabs[(idx - 1 + universalTabs.length) % universalTabs.length];
+            prev.focus();
+            activateUniversalTab(prev);
+        }
+    });
+});
+
+universalPanels.forEach((panel, idx) => {
+    panel.addEventListener("beforematch", () => {
+        if (universalTabs[idx]) activateUniversalTab(universalTabs[idx]);
+    });
+});
+
+function renderKvRows(container, rows) {
+    if (!container) return;
+    container.innerHTML = rows.map(([k, v]) => `
+        <div class="kv-row">
+            <span class="kv-key">${k}</span>
+            <span class="kv-val">${v !== undefined && v !== null && v !== "" ? String(v) : "N/A"}</span>
+        </div>
+    `).join("");
+}
+
+function renderForensics(forensics) {
+    const forensicsTab = document.getElementById("tab-forensics");
+    const metadataTab = document.getElementById("tab-metadata");
+    const hasForensics = forensics && Object.keys(forensics).length > 0;
+
+    if (forensicsTab) forensicsTab.disabled = !hasForensics;
+    if (metadataTab) metadataTab.disabled = !hasForensics;
+
+    if (!hasForensics) {
+        if (forensicScoreVal) forensicScoreVal.textContent = "--";
+        if (forensicRiskPill) forensicRiskPill.textContent = "Skipped";
+        if (forensicVerdictText) forensicVerdictText.textContent = "Forensic audit was not enabled for this run.";
+        if (forensicHeatmapsGrid) forensicHeatmapsGrid.innerHTML = "";
+        if (forensicMatrixBody) forensicMatrixBody.innerHTML = "";
+        return;
+    }
+
+    const score = forensics.authenticity_score ?? 100;
+    const risk = forensics.risk_level || "Low Risk";
+    if (forensicScoreVal) forensicScoreVal.textContent = score;
+    if (forensicScoreBadge) {
+        forensicScoreBadge.className = "forensic-score-badge" + (risk.includes("High") ? " risk-high" : risk.includes("Medium") ? " risk-medium" : "");
+    }
+    if (forensicRiskPill) {
+        forensicRiskPill.textContent = risk;
+        forensicRiskPill.className = "risk-pill " + (risk.includes("High") ? "high" : risk.includes("Medium") ? "medium" : "low");
+    }
+    if (forensicVerdictText) forensicVerdictText.textContent = forensics.verdict || "Analysis Complete";
+    if (forensicMetaTrust) forensicMetaTrust.textContent = `${forensics.metadata_trust_score ?? 0}%`;
+    const totalSec = forensics.processing_statistics?.total_duration_seconds ?? 0;
+    if (forensicDuration) forensicDuration.textContent = `${totalSec}s`;
+
+    if (forensicThreatChips) {
+        const threats = forensics.threat_categories || ["None Detected"];
+        forensicThreatChips.innerHTML = threats.map(t => `<span class="threat-chip">${t}</span>`).join("");
+    }
+
+    // Visual Heatmaps
+    const vis = forensics.visual_evidence || {};
+    const ela = forensics.error_level_analysis || {};
+    const cm = forensics.copy_move_forgery || {};
+    const sp = forensics.image_splicing || {};
+    const obj = forensics.object_face_detection || {};
+    const noise = forensics.noise_compression || {};
+    const qual = forensics.image_quality || {};
+    const ocr = forensics.ocr_extraction || {};
+    const syn = forensics.synthetic_detection || {};
+    const rev = forensics.reverse_search || {};
+    const subDur = forensics.processing_statistics?.subsystem_durations_ms || {};
+
+    if (forensicHeatmapsGrid) {
+        const cards = [
+            { title: "Error Level Analysis (ELA)", url: vis.ela_url, meta: `Max Delta: ${ela.max_difference ?? 0} · ${ela.suspicious_status || "Clean"}` },
+            { title: "Copy-Move Forgery (ORB)", url: vis.copymove_url, meta: `Matched Pairs: ${cm.matched_points_count ?? 0} · ${cm.copy_move_detected ? "Detected" : "Clean"}` },
+            { title: "Edge Splicing Heatmap", url: vis.splicing_url, meta: `Regions: ${sp.suspicious_regions_count ?? 0} · ${sp.splicing_detected ? "Detected" : "Clean"}` },
+            { title: "Object & Face Geometry", url: vis.objects_url, meta: `Faces: ${obj.faces_detected ?? 0} · Objects: ${obj.total_objects_found ?? 0}` }
+        ].filter(c => c.url);
+
+        forensicHeatmapsGrid.innerHTML = cards.map(c => `
+            <div class="heatmap-card">
+                <img src="${API_BASE_URL}${c.url}" alt="${c.title}" loading="lazy">
+                <div class="heatmap-card-body">
+                    <div class="heatmap-card-title">${c.title}</div>
+                    <div class="heatmap-card-meta">${c.meta}</div>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    // Forensic Matrix Table
+    if (forensicMatrixBody) {
+        const rows = [
+            ["Error Level Analysis (ELA)", `Max Delta: ${ela.max_difference ?? 0}, Mean: ${ela.mean_difference ?? 0}`, ela.suspicious_status || "Clean", `${subDur.ela_scan_ms ?? 0} ms`],
+            ["Copy-Move Forgery", `Keypoint Pairs: ${cm.matched_points_count ?? 0} (Conf: ${cm.confidence_score ?? 0}%)`, cm.copy_move_detected ? "Cloned" : "Clean", `${subDur.copymove_scan_ms ?? 0} ms`],
+            ["Image Splicing", `Suspicious Regions: ${sp.suspicious_regions_count ?? 0} (Conf: ${sp.confidence_score ?? 0}%)`, sp.splicing_detected ? "Spliced" : "Clean", `${subDur.splicing_scan_ms ?? 0} ms`],
+            ["Noise & Compression", `Noise StdDev: ${noise.global_noise_level ?? 0} · Double JPEG: ${noise.multiple_compression_detected ? "Yes" : "No"}`, noise.noise_uniformity || "Uniform", `${subDur.noise_scan_ms ?? 0} ms`],
+            ["Image Quality", `Sharpness: ${(qual.sharpness_score ?? 0).toFixed(1)}% · Contrast: ${(qual.contrast_level ?? 0).toFixed(1)}%`, qual.overall_quality || "High", `${subDur.quality_scan_ms ?? 0} ms`],
+            ["Object & Face Detection", `Faces: ${obj.faces_detected ?? 0}, Contours: ${obj.total_objects_found ?? 0}`, "Completed", `${subDur.objects_scan_ms ?? 0} ms`],
+            ["OCR Text Extraction", `Words: ${ocr.word_count ?? 0}`, (ocr.word_count ?? 0) > 0 ? "Extracted" : "No Text", `${subDur.ocr_scan_ms ?? 0} ms`],
+            ["AI Synthetic Detection", syn.synthetic_probability != null ? `AI Prob: ${syn.synthetic_probability}%` : (syn.error || "API Key Not Set"), syn.is_ai_generated ? "AI Generated" : "Natural / Unverified", `${subDur.synthetic_scan_ms ?? 0} ms`],
+            ["Reverse Image Search", rev.visual_matches_count != null ? `Matches: ${rev.visual_matches_count}` : (rev.error || "API Key Not Set"), rev.copyright_risk || "No Risk", `${subDur.reverse_search_ms ?? 0} ms`]
+        ];
+        forensicMatrixBody.innerHTML = rows.map(([mod, meas, st, lat]) => `
+            <tr>
+                <th>${mod}</th>
+                <td>${meas}</td>
+                <td>${st}</td>
+                <td>${lat}</td>
+            </tr>
+        `).join("");
+    }
+
+    // Fingerprints, EXIF, Quality, External & OCR
+    const fp = forensics.fingerprints || {};
+    renderKvRows(forensicHashesList, [
+        ["SHA-256", fp.sha256 ? `${fp.sha256.slice(0, 24)}...` : "N/A"],
+        ["pHash", fp.phash],
+        ["dHash", fp.dhash],
+        ["aHash", fp.ahash]
+    ]);
+
+    const ex = forensics.metadata_extraction || {};
+    renderKvRows(forensicExifList, [
+        ["Manufacturer", ex.device_manufacturer],
+        ["Camera Model", ex.camera_model],
+        ["Date Captured", ex.date_captured],
+        ["Editing Software", ex.editing_software],
+        ["GPS Location", ex.gps_location]
+    ]);
+
+    renderKvRows(forensicQualityList, [
+        ["Overall Quality", qual.overall_quality],
+        ["Sharpness", qual.sharpness_score != null ? `${Number(qual.sharpness_score).toFixed(1)}%` : "N/A"],
+        ["Contrast", qual.contrast_level != null ? `${Number(qual.contrast_level).toFixed(1)}%` : "N/A"],
+        ["Brightness", qual.brightness_level != null ? `${Number(qual.brightness_level).toFixed(1)}` : "N/A"]
+    ]);
+
+    renderKvRows(forensicExternalList, [
+        ["AI Generated", syn.is_ai_generated ? "Yes" : "No / Unverified"],
+        ["AI Probability", syn.synthetic_probability != null ? `${syn.synthetic_probability}%` : (syn.error || "Requires HIVE_API_KEY")],
+        ["Reverse Matches", rev.visual_matches_count ?? rev.matches_found ?? 0],
+        ["Copyright Risk", rev.copyright_risk || (rev.error ? "Requires SerpApi/Cloudinary" : "No Risk")]
+    ]);
+
+    const imgSrc = forensics.image_source || {};
+    if (forensicSourceList) {
+        const rawUrl = imgSrc.url || "";
+        const fullUrl = rawUrl.startsWith("/") ? `${API_BASE_URL}${rawUrl}` : rawUrl;
+        const urlHtml = fullUrl
+            ? `<a href="${fullUrl}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;">${fullUrl}</a>`
+            : "N/A";
+        forensicSourceList.innerHTML = `
+            <div class="kv-row"><span class="kv-key">Source</span><span class="kv-val">${imgSrc.source || "Local Upload"}</span></div>
+            <div class="kv-row"><span class="kv-key">Image URL</span><span class="kv-val">${urlHtml}</span></div>
+            <div class="kv-row"><span class="kv-key">Match Title</span><span class="kv-val">${imgSrc.title || "N/A"}</span></div>
+            <div class="kv-row"><span class="kv-key">Lookup Status</span><span class="kv-val">${imgSrc.status || "Completed"}</span></div>
+        `;
+    }
+    if (forensicTopMatches) {
+        const matches = imgSrc.top_matches || [];
+        forensicTopMatches.innerHTML = matches.length > 0
+            ? `<div style="font-size:12px;font-weight:700;margin-bottom:6px;color:#0f172a;">Top Web Visual Matches:</div>` +
+              matches.map(m => `
+                <div style="font-size:12px;padding:4px 0;border-bottom:1px dashed #e2e8f0;">
+                    <strong>${m.source || "Web"}</strong>: 
+                    <a href="${m.url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;">${m.title || m.url}</a>
+                </div>
+              `).join("")
+            : "";
+    }
+
+    if (forensicOcrBox) {
+        forensicOcrBox.textContent = ocr.text_extracted && ocr.text_extracted.trim()
+            ? ocr.text_extracted
+            : "No embedded text detected in this image.";
+    }
+}
 
 if (copyCaptionBtn) {
     copyCaptionBtn.addEventListener("click", async () => {

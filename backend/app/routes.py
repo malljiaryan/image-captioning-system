@@ -1,7 +1,8 @@
 import os
 import uuid
 import logging
-from flask import Blueprint, request, send_from_directory, current_app
+from flask import Blueprint, request, send_from_directory, send_file, current_app
+from werkzeug.utils import secure_filename
 
 from app.config import Config
 from app.ai.caption_generator import generate_caption
@@ -10,6 +11,8 @@ from app.ai.semantic_analyzer import analyze_image_semantics
 from app.ai.evaluator import evaluate_caption
 from app.services.result_manager import result_manager
 from app.services.db_service import db_service
+from app.services.forensic_service import run_consolidated_analysis
+from app.services.report_pdf import generate_universal_pdf_report
 from app.utils.response import api_response
 from app.utils.validators import validate_image_file, validate_caption_params
 
@@ -38,7 +41,10 @@ def _get_api_discovery_response():
                 "history_item": "GET /api/history/<result_id>",
                 "delete_history_item": "DELETE /api/history/<result_id>",
                 "clear_history": "DELETE /api/history",
-                "evaluate": "POST /api/evaluate"
+                "evaluate": "POST /api/evaluate",
+                "forensics_analyze": "POST /api/forensics/analyze",
+                "forensics_output": "GET /api/forensics/outputs/<filename>",
+                "universal_pdf_report": "GET /api/report/pdf/<result_id>"
             }
         }
     )
@@ -220,6 +226,20 @@ def generate_image_caption():
                 "semantic_coverage": 80.0
             }
 
+        # 6.5 Integrated ImageForensix Authenticity & Tampering Audit
+        include_forensics = str(request.form.get("include_forensics", "true")).lower() in ("true", "1", "yes")
+        forensics_data = {}
+        if include_forensics:
+            try:
+                forensics_data = run_consolidated_analysis(
+                    saved_path,
+                    output_dir=Config.FORENSIC_OUTPUT_FOLDER,
+                    include_external=True
+                )
+            except Exception as for_err:
+                logger.warning(f"Forensic audit warning: {for_err}")
+                forensics_data = {}
+
         # 7. Result Management & Storage (3.11.18)
         image_meta = {
             "filename": safe_filename,
@@ -241,7 +261,8 @@ def generate_image_caption():
                 inference_time_ms=caption_result["inference_time_ms"],
                 semantics=semantics,
                 quality_eval=quality_eval,
-                is_regenerated=is_regenerate
+                is_regenerated=is_regenerate,
+                forensics=forensics_data
             )
         except Exception as db_err:
             logger.warning(f"Database save failed, falling back to JSON storage: {db_err}")
@@ -256,8 +277,20 @@ def generate_image_caption():
                 inference_time_ms=caption_result["inference_time_ms"],
                 semantics=semantics,
                 quality_evaluation=quality_eval,
-                is_regenerated=is_regenerate
+                is_regenerated=is_regenerate,
+                forensics=forensics_data
             )
+
+        if isinstance(saved_record, dict):
+            saved_record["image_source"] = forensics_data.get("image_source") or {
+                "source": "Local Upload",
+                "url": f"/api/uploads/{safe_filename}",
+                "title": img_info["filename"],
+                "matches_found": False,
+                "visual_matches_count": 0,
+                "copyright_risk": "None",
+                "top_matches": []
+            }
 
         return api_response(
             success=True,
@@ -506,4 +539,108 @@ def evaluate_user_caption():
             "evaluation": eval_results
         },
         status_code=200
+    )
+
+
+# ---------------------------------------------------------------------------
+# Integrated ImageForensix & Universal PDF Report Endpoints
+# ---------------------------------------------------------------------------
+
+@main.route("/api/forensics/analyze", methods=["POST"])
+def analyze_image_forensics():
+    """Run full digital forensics & authenticity audit on an uploaded image or existing result_id."""
+    payload = request.get_json(silent=True) or request.form
+    result_id = payload.get("result_id") if payload else None
+
+    if result_id:
+        record = db_service.get_caption_by_id(result_id) or result_manager.get_by_id(result_id)
+        if not record:
+            return api_response(success=False, message=f"Record '{result_id}' not found.", error="NotFound", status_code=404)
+        filename = (record.get("image_metadata") or {}).get("filename")
+        if not filename:
+            return api_response(success=False, message="Associated image file missing.", error="InvalidRecord", status_code=400)
+        image_path = os.path.join(Config.UPLOAD_FOLDER, filename)
+        if not os.path.exists(image_path):
+            return api_response(success=False, message="Original image file no longer exists on server.", error="FileNotFound", status_code=404)
+
+        forensics_data = run_consolidated_analysis(image_path, output_dir=Config.FORENSIC_OUTPUT_FOLDER)
+        updated = db_service.update_caption_forensics(result_id, forensics_data)
+        return api_response(
+            success=True,
+            message="Forensic authenticity audit completed.",
+            data=updated or {"id": result_id, "forensics": forensics_data},
+            status_code=200
+        )
+
+    if "image" not in request.files:
+        return api_response(success=False, message="Provide an 'image' file or 'result_id'.", error="MissingParameters", status_code=400)
+
+    image_file = request.files["image"]
+    is_valid, err_msg, status_code, img_info = validate_image_file(
+        image_file,
+        max_size_bytes=Config.MAX_CONTENT_LENGTH,
+        allowed_extensions=Config.ALLOWED_EXTENSIONS
+    )
+    if not is_valid:
+        return api_response(success=False, message=err_msg, error="ValidationError", status_code=status_code)
+
+    os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
+    safe_filename = f"{uuid.uuid4().hex[:8]}_{img_info['filename']}"
+    saved_path = os.path.join(Config.UPLOAD_FOLDER, safe_filename)
+    image_file.save(saved_path)
+
+    forensics_data = run_consolidated_analysis(saved_path, output_dir=Config.FORENSIC_OUTPUT_FOLDER)
+    return api_response(
+        success=True,
+        message="Forensic authenticity audit completed.",
+        data={
+            "filename": safe_filename,
+            "image_source": forensics_data.get("image_source"),
+            "forensics": forensics_data
+        },
+        status_code=200
+    )
+
+
+@main.route("/api/uploads/<path:filename>", methods=["GET"])
+def get_uploaded_image(filename: str):
+    """Serve an uploaded image file safely."""
+    safe_name = secure_filename(os.path.basename(filename))
+    target_path = os.path.join(Config.UPLOAD_FOLDER, safe_name)
+    if not safe_name or not os.path.exists(target_path):
+        return api_response(success=False, message="Uploaded image not found.", error="NotFound", status_code=404)
+    return send_from_directory(Config.UPLOAD_FOLDER, safe_name)
+
+
+@main.route("/api/forensics/outputs/<path:filename>", methods=["GET"])
+def get_forensic_output_image(filename: str):
+    """Serve generated ELA, Copy-Move, Splicing, or Object/Face detection visualization PNGs."""
+    safe_name = secure_filename(os.path.basename(filename))
+    output_dir = Config.FORENSIC_OUTPUT_FOLDER
+    target_path = os.path.join(output_dir, safe_name)
+    if not safe_name or not os.path.exists(target_path):
+        return api_response(success=False, message="Forensic visualization not found.", error="NotFound", status_code=404)
+    return send_from_directory(output_dir, safe_name)
+
+
+@main.route("/api/report/pdf/<result_id>", methods=["GET"])
+def download_universal_pdf_report(result_id: str):
+    """Generate and download a unified AI Caption + Digital Forensics PDF report."""
+    record = db_service.get_caption_by_id(result_id) or result_manager.get_by_id(result_id)
+    if not record:
+        return api_response(success=False, message=f"Record '{result_id}' not found.", error="NotFound", status_code=404)
+
+    os.makedirs(Config.REPORT_OUTPUT_FOLDER, exist_ok=True)
+    pdf_filename = f"VisionCaption_Forensix_{secure_filename(result_id)}.pdf"
+    pdf_path = os.path.join(Config.REPORT_OUTPUT_FOLDER, pdf_filename)
+
+    ok = generate_universal_pdf_report(record, pdf_path)
+    if not ok or not os.path.exists(pdf_path):
+        return api_response(success=False, message="Failed to compile PDF report.", error="PDFGenerationError", status_code=500)
+
+    return send_file(
+        pdf_path,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=pdf_filename
     )

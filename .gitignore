@@ -35,3 +35,13 @@ htmlcov/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Runtime uploads, generated forensic outputs, PDFs, and local databases
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/outputs/
+uploads/*
+!uploads/.gitkeep
+backend/data/*.db*
+backend/data/caption_history.json
+!.env.example
